@@ -1,0 +1,413 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Digital Love</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #080002;
+}
+
+canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+</style>
+</head>
+
+<body>
+<canvas id="screen"></canvas>
+
+<script>
+
+const canvas = document.getElementById("screen");
+const ctx = canvas.getContext("2d", { alpha: false });
+
+let width, height;
+let cols, rows;
+let cellWidth, cellHeight;
+
+let grid = [];
+let heartMap = [];
+let textMap = [];
+
+let startTime = performance.now();
+let frame = 0;
+
+// =====================================
+// SETTINGS
+// =====================================
+
+const SETTINGS = {
+    backgroundStart: 0,
+
+    heartStart: 60,       // Heart starts after 60 seconds
+    heartDuration: 20,    // Heart takes 20 seconds to form
+
+    messageStart: 85,     // Message starts after 85 seconds
+    messageDuration: 10   // Message takes 10 seconds to appear
+};
+
+const characters =
+"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" +
+"{}[]()<>/\\|;:=+-*&%$#@!~^_.,'\"";
+
+const codeStrings = [
+    "function love() { return true; }",
+    "const heart = yours;",
+    "while (love) { happiness++; }",
+    "console.log('I love you');",
+    "0101010101010101010101",
+    "if (you === special) return forever;",
+    "const feelings = Infinity;",
+    "class Heart extends Love {}",
+    "let memories = 'forever';",
+    "return happiness;",
+    "import { love } from 'heart';",
+    "const myWorld = you;",
+    "heart.beat();",
+    "LOVE == TRUE",
+    "01001000 01000101 01000001 01010010 01010100"
+];
+
+// =====================================
+// HELPERS
+// =====================================
+
+function clamp(value) {
+    return Math.max(0, Math.min(1, value));
+}
+
+function smooth(value) {
+    value = clamp(value);
+    return value * value * (3 - 2 * value);
+}
+
+function randomChar() {
+    return characters[
+        Math.floor(Math.random() * characters.length)
+    ];
+}
+
+function resize() {
+
+    width = window.innerWidth;
+    height = window.innerHeight;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const isPortrait = height > width;
+
+    if (isPortrait) {
+        cellWidth = Math.max(4.5, Math.min(6, width / 85));
+    } else {
+        cellWidth = Math.max(5, Math.min(8, width / 180));
+    }
+
+    cellHeight = cellWidth * 1.2;
+
+    cols = Math.ceil(width / cellWidth);
+    rows = Math.ceil(height / cellHeight);
+
+    generateGrid();
+    createHeart();
+    createMessage();
+}
+
+window.addEventListener("resize", resize);
+
+// =====================================
+// GENERATE THE ENTIRE TEXT BACKGROUND
+// =====================================
+
+function generateGrid() {
+
+    grid = [];
+
+    for (let y = 0; y < rows; y++) {
+
+        grid[y] = [];
+
+        for (let x = 0; x < cols; x++) {
+
+            grid[y][x] = {
+                char: randomChar(),
+                reveal: Math.random()
+            };
+        }
+    }
+}
+
+// =====================================
+// HEART MASK
+// =====================================
+
+function createHeart() {
+
+    heartMap = [];
+
+    const centerX = width / 2;
+    const centerY = height / 2;
+
+    const isPortrait = height > width;
+
+    const scale = isPortrait
+        ? Math.min(width * 0.43, height * 0.40)
+        : Math.min(width * 0.36, height * 0.34);
+
+    for (let y = 0; y < rows; y++) {
+
+        heartMap[y] = [];
+
+        for (let x = 0; x < cols; x++) {
+
+            const px = x * cellWidth + cellWidth / 2;
+            const py = y * cellHeight + cellHeight / 2;
+
+            const nx = (px - centerX) / scale;
+            const ny = (centerY - py) / scale;
+
+            const a = nx * nx + ny * ny - 1;
+
+            const result =
+                a * a * a -
+                nx * nx * ny * ny * ny;
+
+            heartMap[y][x] = result <= 0;
+        }
+    }
+}
+
+// =====================================
+// WHITE MESSAGE MASK
+// =====================================
+
+function createMessage() {
+
+    textMap = [];
+
+    for (let y = 0; y < rows; y++) {
+        textMap[y] = Array(cols).fill(false);
+    }
+
+    const offscreen = document.createElement("canvas");
+
+    offscreen.width = width;
+    offscreen.height = height;
+
+    const temp = offscreen.getContext("2d");
+
+    const isPortrait = height > width;
+
+    const fontSize = isPortrait
+        ? Math.min(width * 0.10, 65)
+        : Math.min(width * 0.14, 90);
+
+    temp.font = `bold ${fontSize}px Arial`;
+    temp.textAlign = "center";
+    temp.textBaseline = "middle";
+    temp.fillStyle = "white";
+
+    const centerX = width / 2;
+    const centerY = height / 2;
+
+    temp.fillText("I love", centerX, centerY - fontSize * 0.55);
+    temp.fillText("you", centerX, centerY + fontSize * 0.55);
+
+    const pixels = temp.getImageData(
+        0, 0, width, height
+    ).data;
+
+    for (let y = 0; y < rows; y++) {
+
+        for (let x = 0; x < cols; x++) {
+
+            if (!heartMap[y][x]) continue;
+
+            const px = Math.floor(
+                x * cellWidth + cellWidth / 2
+            );
+
+            const py = Math.floor(
+                y * cellHeight + cellHeight / 2
+            );
+
+            if (px >= width || py >= height) continue;
+
+            const index = (py * width + px) * 4;
+
+            if (pixels[index + 3] > 100) {
+                textMap[y][x] = true;
+            }
+        }
+    }
+}
+
+// =====================================
+// DIGITAL TEXT ANIMATION
+// =====================================
+
+function draw(elapsed) {
+
+    frame++;
+
+    // Calculate animation stages
+
+    const heartProgress = smooth(
+        (elapsed - SETTINGS.heartStart) /
+        SETTINGS.heartDuration
+    );
+
+    const messageProgress = smooth(
+        (elapsed - SETTINGS.messageStart) /
+        SETTINGS.messageDuration
+    );
+
+    ctx.fillStyle = "#080002";
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.font = `${cellWidth * 0.92}px Consolas, monospace`;
+    ctx.textBaseline = "top";
+
+    for (let y = 0; y < rows; y++) {
+
+        for (let x = 0; x < cols; x++) {
+
+            const cell = grid[y][x];
+
+            // Continuously generate characters
+            if (Math.random() < 0.19) {
+                cell.char = randomChar();
+            }
+
+            if (Math.random() < 0.008) {
+
+                const code = codeStrings[
+                    Math.floor(Math.random() * codeStrings.length)
+                ];
+
+                cell.char = code[
+                    Math.floor(Math.random() * code.length)
+                ];
+            }
+
+            // Dark red background
+            let color;
+
+            const backgroundGlow = Math.random();
+
+            if (backgroundGlow > 0.985) {
+                color = "#70202b";
+            } else if (backgroundGlow > 0.90) {
+                color = "#43101b";
+            } else {
+                color = "#25070e";
+            }
+
+            // =================================
+            // HEART GRADUAL REVEAL
+            // =================================
+
+            if (heartMap[y][x]) {
+
+                // Each character has its own reveal point
+                const revealPoint = cell.reveal * 0.75;
+
+                const isVisible =
+                    heartProgress > revealPoint;
+
+                if (isVisible) {
+
+                    const localProgress = smooth(
+                        (heartProgress - revealPoint) /
+                        (1 - revealPoint)
+                    );
+
+                    const pulse = Math.sin(
+                        frame * 0.045 + x * 0.07 + y * 0.1
+                    );
+
+                    let heartColor;
+
+                    if (pulse > 0.65) {
+                        heartColor = "#ff665f";
+                    } else if (pulse > 0.1) {
+                        heartColor = "#f52235";
+                    } else {
+                        heartColor = "#c90025";
+                    }
+
+                    // Fade characters into the red heart
+                    if (Math.random() < localProgress) {
+                        color = heartColor;
+                    }
+                }
+            }
+
+            // =================================
+            // WHITE MESSAGE GRADUAL REVEAL
+            // =================================
+
+            if (textMap[y][x] && messageProgress > 0) {
+
+                const isVisible =
+                    cell.reveal < messageProgress;
+
+                if (isVisible) {
+                    color = "#ffffff";
+                }
+            }
+
+            ctx.fillStyle = color;
+
+            ctx.fillText(
+                cell.char,
+                x * cellWidth,
+                y * cellHeight
+            );
+        }
+    }
+}
+
+// =====================================
+// MAIN ANIMATION LOOP
+// =====================================
+
+function animate(now) {
+
+    const elapsed = (now - startTime) / 1000;
+
+    draw(elapsed);
+
+    requestAnimationFrame(animate);
+}
+
+// =====================================
+// START
+// =====================================
+
+resize();
+
+requestAnimationFrame(animate);
+
+</script>
+</body>
+</html>
